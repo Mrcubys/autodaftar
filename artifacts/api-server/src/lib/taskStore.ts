@@ -27,6 +27,7 @@ export interface RegistrationTask {
   createdAt: string;
   updatedAt: string;
   result: string | null;
+  qrScreenshot: string | null;
   dharmaJayaData: DharmaJayaData | null;
   pasarJayaData: PasarJayaData | null;
 }
@@ -52,6 +53,7 @@ export function createTask(data: {
     createdAt: now,
     updatedAt: now,
     result: null,
+    qrScreenshot: null,
     dharmaJayaData: data.dharmaJayaData ?? null,
     pasarJayaData: data.pasarJayaData ?? null,
   };

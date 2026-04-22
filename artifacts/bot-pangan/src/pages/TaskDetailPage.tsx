@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, useRoute } from "wouter";
-import { ArrowLeft, RefreshCw, Bot, CheckCircle, XCircle, Clock, X, AlertCircle } from "lucide-react";
+import { ArrowLeft, RefreshCw, Bot, CheckCircle, XCircle, Clock, X, AlertCircle, Download, QrCode } from "lucide-react";
 import { getTask, getTaskLogs, cancelTask, type RegistrationTask, type TaskLogs, formatStatus, getStatusColor } from "@/lib/api";
 
 export default function TaskDetailPage() {
@@ -220,6 +220,36 @@ export default function TaskDetailPage() {
             <div ref={logsEndRef} />
           </div>
         </div>
+
+        {/* QR Screenshot */}
+        {task.qrScreenshot && (
+          <div className="bg-white rounded-2xl shadow-sm border border-green-100 p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-green-600" />
+                QR Code Pendaftaran
+              </h2>
+              <a
+                href={`data:image/png;base64,${task.qrScreenshot}`}
+                download={`qr-pendaftaran-${task.id}.png`}
+                className="flex items-center gap-1.5 text-xs bg-green-50 text-green-700 hover:bg-green-100 px-3 py-1.5 rounded-lg transition-colors font-medium"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Unduh QR
+              </a>
+            </div>
+            <div className="flex justify-center bg-gray-50 rounded-xl p-4">
+              <img
+                src={`data:image/png;base64,${task.qrScreenshot}`}
+                alt="QR Code Pendaftaran"
+                className="max-w-full max-h-96 rounded-lg shadow"
+              />
+            </div>
+            <p className="text-xs text-gray-500 text-center mt-3">
+              Simpan QR code ini sebagai bukti pendaftaran Anda.
+            </p>
+          </div>
+        )}
 
         {/* Actions */}
         {isActive && (

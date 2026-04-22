@@ -27,6 +27,7 @@ export interface RegistrationTask {
   createdAt: string;
   updatedAt: string;
   result: string | null;
+  qrScreenshot: string | null;
   dharmaJayaData: DharmaJayaData | null;
   pasarJayaData: PasarJayaData | null;
 }

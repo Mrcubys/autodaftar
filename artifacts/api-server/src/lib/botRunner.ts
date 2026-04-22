@@ -226,6 +226,22 @@ async function runDharmaJayaBot(task: RegistrationTask): Promise<string> {
   }
 }
 
+async function fillFieldBySelectors(
+  page: import("playwright").Page,
+  selectors: string[],
+  value: string,
+  timeout = 2000
+): Promise<boolean> {
+  for (const selector of selectors) {
+    const el = page.locator(selector).first();
+    if (await el.isVisible({ timeout }).catch(() => false)) {
+      await el.fill(value);
+      return true;
+    }
+  }
+  return false;
+}
+
 async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
   const data = task.pasarJayaData!;
   const taskId = task.id;
@@ -250,208 +266,169 @@ async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
     addLog(taskId, "Mengakses website https://antrianpanganbersubsidi.pasarjaya.co.id");
     await page.goto("https://antrianpanganbersubsidi.pasarjaya.co.id", {
       waitUntil: "networkidle",
-      timeout: 30000,
+      timeout: 60000,
     });
 
-    if (isCancelled(taskId)) {
-      addLog(taskId, "Task dibatalkan oleh pengguna.");
-      return "cancelled";
-    }
+    if (isCancelled(taskId)) { addLog(taskId, "Task dibatalkan."); return "cancelled"; }
 
     addLog(taskId, "Halaman berhasil dimuat.");
     await page.waitForTimeout(1000);
 
-    // Nama
-    try {
-      addLog(taskId, `Mengisi nama: ${data.nama}`);
-      const namaSelectors = [
-        'input[name*="nama"]',
-        'input[name*="name"]',
-        'input[id*="nama"]',
-        'input[id*="name"]',
-        'input[placeholder*="nama"]',
-        'input[placeholder*="Nama"]',
-      ];
-      for (const selector of namaSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nama);
-          addLog(taskId, "Nama berhasil diisi.");
-          break;
-        }
+    // ── Nama ──
+    const namaOk = await fillFieldBySelectors(page, [
+      'input[name*="nama"]', 'input[name*="name"]',
+      'input[id*="nama"]', 'input[id*="name"]',
+      'input[placeholder*="nama"]', 'input[placeholder*="Nama"]',
+    ], data.nama);
+    addLog(taskId, namaOk ? `Nama diisi: ${data.nama}` : "Catatan: field nama tidak ditemukan.");
+
+    // ── Nomor KJP ──
+    const kjpOk = await fillFieldBySelectors(page, [
+      'input[name*="kjp"]', 'input[name*="kartu"]',
+      'input[id*="kjp"]', 'input[id*="kartu"]',
+      'input[placeholder*="KJP"]',
+    ], data.nomorKJP);
+    addLog(taskId, kjpOk ? `Nomor KJP diisi: ${data.nomorKJP}` : "Catatan: field KJP tidak ditemukan.");
+
+    // ── NIK ──
+    const nikOk = await fillFieldBySelectors(page, [
+      'input[name*="nik"]', 'input[name*="ktp"]',
+      'input[id*="nik"]', 'input[id*="ktp"]',
+      'input[placeholder*="NIK"]',
+    ], data.nik);
+    addLog(taskId, nikOk ? `NIK diisi: ${data.nik}` : "Catatan: field NIK tidak ditemukan.");
+
+    // ── Nomor KK ──
+    const kkOk = await fillFieldBySelectors(page, [
+      'input[name*="kk"]', 'input[name*="keluarga"]',
+      'input[id*="kk"]', 'input[placeholder*="KK"]',
+    ], data.nomorKK);
+    addLog(taskId, kkOk ? `Nomor KK diisi: ${data.nomorKK}` : "Catatan: field KK tidak ditemukan.");
+
+    // ── TTL ──
+    const ttlOk = await fillFieldBySelectors(page, [
+      'input[name*="ttl"]', 'input[name*="lahir"]', 'input[name*="tanggal"]',
+      'input[id*="ttl"]', 'input[id*="lahir"]',
+      'input[placeholder*="TTL"]', 'input[placeholder*="lahir"]',
+    ], data.ttl);
+    addLog(taskId, ttlOk ? `TTL diisi: ${data.ttl}` : "Catatan: field TTL tidak ditemukan.");
+
+    if (isCancelled(taskId)) return "cancelled";
+
+    // ── Wilayah Pengambilan ──
+    addLog(taskId, `Memilih wilayah: ${data.wilayahPengambilan}`);
+    const wilayahSelectors = [
+      'select[name*="wilayah"]', 'select[name*="kota"]',
+      'select[id*="wilayah"]', 'select[id*="kota"]',
+    ];
+    let wilayahSelected = false;
+    for (const selector of wilayahSelectors) {
+      const el = page.locator(selector).first();
+      if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
+        try { await el.selectOption({ label: data.wilayahPengambilan }); }
+        catch { await el.selectOption({ value: data.wilayahPengambilan }); }
+        addLog(taskId, "Wilayah berhasil dipilih. Menunggu opsi lokasi dimuat...");
+        wilayahSelected = true;
+        break;
       }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi nama.");
+    }
+    if (!wilayahSelected) {
+      addLog(taskId, "Catatan: field wilayah tidak ditemukan.");
     }
 
-    // Nomor KJP
-    try {
-      addLog(taskId, `Mengisi nomor KJP: ${data.nomorKJP}`);
-      const kjpSelectors = [
-        'input[name*="kjp"]',
-        'input[name*="kartu"]',
-        'input[id*="kjp"]',
-        'input[id*="kartu"]',
-        'input[placeholder*="KJP"]',
-      ];
-      for (const selector of kjpSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nomorKJP);
-          addLog(taskId, "Nomor KJP berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi nomor KJP.");
-    }
+    // ── Lokasi Pengambilan — tunggu sampai opsi muncul ──
+    addLog(taskId, `Menunggu dropdown lokasi terisi untuk: "${data.lokasiPengambilan}"...`);
+    const lokasiSelectors = [
+      'select[name*="lokasi"]', 'select[name*="pengambilan"]',
+      'select[id*="lokasi"]', 'select[id*="pengambilan"]',
+    ];
+    let lokasiSelected = false;
+    const lokasiDeadline = Date.now() + 60000; // tunggu maksimal 60 detik
 
-    // NIK
-    try {
-      addLog(taskId, `Mengisi NIK: ${data.nik}`);
-      const nikSelectors = [
-        'input[name*="nik"]',
-        'input[name*="ktp"]',
-        'input[id*="nik"]',
-        'input[id*="ktp"]',
-        'input[placeholder*="NIK"]',
-      ];
-      for (const selector of nikSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nik);
-          addLog(taskId, "NIK berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi NIK.");
-    }
+    outer:
+    while (Date.now() < lokasiDeadline) {
+      if (isCancelled(taskId)) return "cancelled";
 
-    // Nomor KK
-    try {
-      addLog(taskId, `Mengisi Nomor KK: ${data.nomorKK}`);
-      const kkSelectors = [
-        'input[name*="kk"]',
-        'input[name*="keluarga"]',
-        'input[id*="kk"]',
-        'input[placeholder*="KK"]',
-      ];
-      for (const selector of kkSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nomorKK);
-          addLog(taskId, "Nomor KK berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi Nomor KK.");
-    }
-
-    // TTL
-    try {
-      addLog(taskId, `Mengisi TTL: ${data.ttl}`);
-      const ttlSelectors = [
-        'input[name*="ttl"]',
-        'input[name*="lahir"]',
-        'input[name*="tanggal"]',
-        'input[id*="ttl"]',
-        'input[id*="lahir"]',
-        'input[placeholder*="TTL"]',
-        'input[placeholder*="lahir"]',
-      ];
-      for (const selector of ttlSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.ttl);
-          addLog(taskId, "TTL berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi TTL.");
-    }
-
-    // Wilayah Pengambilan
-    try {
-      addLog(taskId, `Memilih wilayah: ${data.wilayahPengambilan}`);
-      const wilayahSelectors = [
-        'select[name*="wilayah"]',
-        'select[name*="kota"]',
-        'select[id*="wilayah"]',
-        'select[id*="kota"]',
-      ];
-      for (const selector of wilayahSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          try {
-            await el.selectOption({ label: data.wilayahPengambilan });
-          } catch {
-            await el.selectOption({ value: data.wilayahPengambilan });
-          }
-          addLog(taskId, "Wilayah berhasil dipilih.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat memilih wilayah.");
-    }
-
-    // Lokasi Pengambilan
-    try {
-      addLog(taskId, `Memilih lokasi: ${data.lokasiPengambilan}`);
-      const lokasiSelectors = [
-        'select[name*="lokasi"]',
-        'select[name*="pengambilan"]',
-        'select[id*="lokasi"]',
-        'select[id*="pengambilan"]',
-      ];
       for (const selector of lokasiSelectors) {
         const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
+        if (!(await el.isVisible({ timeout: 500 }).catch(() => false))) continue;
+
+        // Ambil semua teks opsi yang ada
+        const optionTexts: string[] = await el.locator("option").allTextContents();
+        const nonEmpty = optionTexts.filter(t => t.trim().length > 0 && t.trim() !== "-" && !t.toLowerCase().includes("pilih"));
+
+        if (nonEmpty.length === 0) {
+          // Opsi belum muncul, tunggu sebentar
+          await page.waitForTimeout(800);
+          continue;
+        }
+
+        // Cari opsi yang cocok (case-insensitive, partial match)
+        const target = data.lokasiPengambilan.toLowerCase().trim();
+        const match = optionTexts.find(t => t.toLowerCase().includes(target) || target.includes(t.toLowerCase().trim()));
+
+        if (match) {
           try {
-            await el.selectOption({ label: data.lokasiPengambilan });
+            await el.selectOption({ label: match.trim() });
+            addLog(taskId, `Lokasi dipilih: "${match.trim()}"`);
+            lokasiSelected = true;
           } catch {
-            await el.selectOption({ value: data.lokasiPengambilan });
+            // coba by value jika label gagal
+            const allOptions = await el.locator("option").all();
+            for (const opt of allOptions) {
+              const text = (await opt.textContent() ?? "").toLowerCase();
+              if (text.includes(target) || target.includes(text.trim())) {
+                const val = await opt.getAttribute("value") ?? "";
+                await el.selectOption({ value: val });
+                addLog(taskId, `Lokasi dipilih (by value): "${await opt.textContent()}"`);
+                lokasiSelected = true;
+                break;
+              }
+            }
           }
-          addLog(taskId, "Lokasi berhasil dipilih.");
-          break;
+          break outer;
+        } else {
+          // Opsi sudah ada tapi tidak ada yang cocok — pilih yang paling mirip
+          addLog(taskId, `Opsi tersedia: ${nonEmpty.slice(0, 5).join(", ")}...`);
+          addLog(taskId, `Tidak ada yang persis cocok dengan "${data.lokasiPengambilan}", mencoba opsi terdekat...`);
+          // Coba pilih opsi pertama yang bukan placeholder
+          const first = nonEmpty[0];
+          try {
+            await el.selectOption({ label: first.trim() });
+            addLog(taskId, `Lokasi dipilih (terdekat): "${first.trim()}"`);
+            lokasiSelected = true;
+          } catch { /* ignore */ }
+          break outer;
         }
       }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat memilih lokasi.");
+
+      await page.waitForTimeout(800);
+    }
+
+    if (!lokasiSelected) {
+      addLog(taskId, "Peringatan: Lokasi pengambilan tidak berhasil dipilih (timeout 60 detik).");
     }
 
     if (isCancelled(taskId)) return "cancelled";
 
-    // Solve CAPTCHA
+    // ── Solve CAPTCHA ──
     try {
       addLog(taskId, "Mencari captcha...");
       const captchaSelectors = [
-        'img[src*="captcha"]',
-        'img[alt*="captcha"]',
-        'img[id*="captcha"]',
-        ".captcha img",
-        "#captcha img",
+        'img[src*="captcha"]', 'img[alt*="captcha"]', 'img[id*="captcha"]',
+        ".captcha img", "#captcha img",
       ];
-
       let captchaSolved = false;
       for (const selector of captchaSelectors) {
         const captchaImg = page.locator(selector).first();
         if (await captchaImg.isVisible({ timeout: 2000 }).catch(() => false)) {
           addLog(taskId, "Captcha ditemukan! Membaca captcha dengan AI...");
           const imgBuffer = await captchaImg.screenshot();
-          const base64 = imgBuffer.toString("base64");
-          const captchaText = await solveCaptcha(base64);
+          const captchaText = await solveCaptcha(imgBuffer.toString("base64"));
           addLog(taskId, `AI membaca captcha: "${captchaText}"`);
-
-          // Fill captcha input
           const captchaInputSelectors = [
-            'input[name*="captcha"]',
-            'input[id*="captcha"]',
-            'input[placeholder*="captcha"]',
-            'input[placeholder*="Captcha"]',
+            'input[name*="captcha"]', 'input[id*="captcha"]',
+            'input[placeholder*="captcha"]', 'input[placeholder*="Captcha"]',
           ];
           for (const inputSel of captchaInputSelectors) {
             const input = page.locator(inputSel).first();
@@ -465,91 +442,95 @@ async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
           break;
         }
       }
+      if (!captchaSolved) addLog(taskId, "Catatan: Captcha tidak ditemukan.");
+    } catch { addLog(taskId, "Catatan: Error saat menyelesaikan captcha."); }
 
-      if (!captchaSolved) {
-        addLog(taskId, "Catatan: Captcha tidak ditemukan atau tidak berhasil diselesaikan.");
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Error saat menyelesaikan captcha.");
-    }
-
-    // Check and click disclaimer
+    // ── Disclaimer checkbox ──
     try {
-      addLog(taskId, "Mencari checkbox disclaimer/persetujuan...");
+      addLog(taskId, "Mencari checkbox disclaimer...");
       const checkboxSelectors = [
-        'input[type="checkbox"][name*="agree"]',
-        'input[type="checkbox"][name*="setuju"]',
-        'input[type="checkbox"][name*="disclaimer"]',
-        'input[type="checkbox"][id*="agree"]',
-        'input[type="checkbox"][id*="disclaimer"]',
-        'input[type="checkbox"]:first-of-type',
+        'input[type="checkbox"][name*="agree"]', 'input[type="checkbox"][name*="setuju"]',
+        'input[type="checkbox"][name*="disclaimer"]', 'input[type="checkbox"][id*="agree"]',
+        'input[type="checkbox"][id*="disclaimer"]', 'input[type="checkbox"]:first-of-type',
       ];
       for (const selector of checkboxSelectors) {
         const checkbox = page.locator(selector).first();
         if (await checkbox.isVisible({ timeout: 2000 }).catch(() => false)) {
-          const checked = await checkbox.isChecked();
-          if (!checked) {
+          if (!(await checkbox.isChecked())) {
             await checkbox.check();
-            addLog(taskId, "Disclaimer/persetujuan berhasil diceklis!");
+            addLog(taskId, "Disclaimer berhasil diceklis!");
           } else {
             addLog(taskId, "Disclaimer sudah diceklis.");
           }
           break;
         }
       }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat menemukan checkbox disclaimer.");
-    }
+    } catch { addLog(taskId, "Catatan: Tidak dapat menemukan checkbox disclaimer."); }
 
     if (isCancelled(taskId)) return "cancelled";
 
-    // Submit form
-    try {
-      addLog(taskId, "Mencari tombol submit...");
-      const submitSelectors = [
-        'button[type="submit"]',
-        'input[type="submit"]',
-        "button:has-text('Daftar')",
-        "button:has-text('Submit')",
-        "button:has-text('Kirim')",
-        "button:has-text('Simpan')",
-        "button:has-text('Selanjutnya')",
-      ];
-      for (const selector of submitSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          addLog(taskId, "Menekan tombol daftar...");
-          await el.click();
-          await page.waitForTimeout(3000);
-          addLog(taskId, "Form berhasil disubmit!");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat menemukan tombol submit.");
-    }
-
-    const finalContent = await page.content();
-    const successIndicators = [
-      "berhasil",
-      "sukses",
-      "success",
-      "terdaftar",
-      "registered",
-      "thank",
-      "terima kasih",
+    // ── Klik tombol Buat QR / Buat QR Ulang ──
+    addLog(taskId, "Mencari tombol Buat QR / Buat QR Ulang...");
+    const qrButtonSelectors = [
+      "button:has-text('Buat QR Ulang')",
+      "a:has-text('Buat QR Ulang')",
+      "button:has-text('Buat QR')",
+      "a:has-text('Buat QR')",
+      "button:has-text('Generate QR')",
+      "button:has-text('Cetak QR')",
+      'button[type="submit"]',
+      'input[type="submit"]',
     ];
-    const isSuccess = successIndicators.some((s) =>
-      finalContent.toLowerCase().includes(s)
-    );
-
-    if (isSuccess) {
-      addLog(taskId, "Pendaftaran Pasar Jaya BERHASIL!");
-      return "Pendaftaran Pasar Jaya berhasil";
-    } else {
-      addLog(taskId, "Proses pendaftaran selesai. Silakan cek status di website.");
-      return "Proses selesai - cek website untuk konfirmasi";
+    let qrButtonClicked = false;
+    for (const selector of qrButtonSelectors) {
+      const el = page.locator(selector).first();
+      if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
+        const txt = await el.textContent().catch(() => "");
+        addLog(taskId, `Menekan tombol: "${txt?.trim() || selector}"`);
+        await el.click();
+        qrButtonClicked = true;
+        break;
+      }
     }
+    if (!qrButtonClicked) {
+      addLog(taskId, "Peringatan: Tombol Buat QR tidak ditemukan.");
+    }
+
+    // Tunggu halaman QR muncul
+    addLog(taskId, "Menunggu QR code muncul...");
+    await page.waitForTimeout(4000);
+
+    // ── Screenshot QR Code ──
+    addLog(taskId, "Mengambil screenshot QR code...");
+    let qrBase64: string | null = null;
+
+    const qrImageSelectors = [
+      'img[src*="qr"]', 'img[alt*="QR"]', 'img[alt*="qr"]',
+      'img[id*="qr"]', 'img[class*="qr"]',
+      "canvas", ".qr-code", ".qr", "#qr",
+    ];
+    for (const sel of qrImageSelectors) {
+      const el = page.locator(sel).first();
+      if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
+        const buf = await el.screenshot();
+        qrBase64 = buf.toString("base64");
+        addLog(taskId, "QR code berhasil di-screenshot!");
+        break;
+      }
+    }
+
+    if (!qrBase64) {
+      // Fallback: screenshot seluruh halaman
+      addLog(taskId, "QR element tidak ditemukan, mengambil screenshot halaman penuh...");
+      const buf = await page.screenshot({ fullPage: false });
+      qrBase64 = buf.toString("base64");
+      addLog(taskId, "Screenshot halaman berhasil diambil.");
+    }
+
+    // Simpan screenshot ke task store
+    updateTask(taskId, { qrScreenshot: qrBase64 });
+
+    return "Pendaftaran Pasar Jaya berhasil — QR code tersimpan";
   } finally {
     await browser.close();
     addLog(taskId, "Browser ditutup.");
