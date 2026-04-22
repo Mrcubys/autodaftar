@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: API specification for Bot Pendaftaran Pangan Bersubsidi
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: bot
+    description: Bot automation operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,142 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /bot/schedule:
+    post:
+      operationId: scheduleRegistration
+      tags: [bot]
+      summary: Schedule a bot registration
+      description: Schedule a new bot registration task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleRegistrationBody"
+      responses:
+        "201":
+          description: Registration scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationTask"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /bot/tasks:
+    get:
+      operationId: listTasks
+      tags: [bot]
+      summary: List all registration tasks
+      description: Get all scheduled and completed registration tasks
+      responses:
+        "200":
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RegistrationTask"
+  /bot/tasks/{id}:
+    get:
+      operationId: getTask
+      tags: [bot]
+      summary: Get task by ID
+      description: Get a specific registration task
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationTask"
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteTask
+      tags: [bot]
+      summary: Delete a task
+      description: Delete a scheduled task
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Task deleted
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /bot/tasks/{id}/cancel:
+    post:
+      operationId: cancelTask
+      tags: [bot]
+      summary: Cancel a scheduled task
+      description: Cancel a pending or running task
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Task cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationTask"
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /bot/tasks/{id}/logs:
+    get:
+      operationId: getTaskLogs
+      tags: [bot]
+      summary: Get task execution logs
+      description: Get real-time logs for a task
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Task logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskLogs"
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -33,4 +171,130 @@ components:
           type: string
       required:
         - status
-
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    DharmaJayaData:
+      type: object
+      properties:
+        jenisKartu:
+          type: string
+          description: Jenis kartu (KJP/KJMU/dll)
+        nomorKartu:
+          type: string
+          description: Nomor Kartu Pangan Subsidi / KJP
+        nik:
+          type: string
+          description: Nomor KTP
+        nomorKK:
+          type: string
+          description: Nomor Kartu Keluarga
+        lokasiPengambilan:
+          type: string
+          description: Lokasi pengambilan pangan
+      required:
+        - jenisKartu
+        - nomorKartu
+        - nik
+        - nomorKK
+        - lokasiPengambilan
+    PasarJayaData:
+      type: object
+      properties:
+        nama:
+          type: string
+          description: Nama lengkap
+        nomorKJP:
+          type: string
+          description: Nomor KJP
+        nik:
+          type: string
+          description: Nomor KTP
+        nomorKK:
+          type: string
+          description: Nomor Kartu Keluarga
+        ttl:
+          type: string
+          description: Tempat Tanggal Lahir (format: Kota, DD/MM/YYYY)
+        wilayahPengambilan:
+          type: string
+          description: Wilayah pengambilan (Jakarta Pusat, Jakarta Selatan, dll)
+        lokasiPengambilan:
+          type: string
+          description: Lokasi spesifik pengambilan pangan
+      required:
+        - nama
+        - nomorKJP
+        - nik
+        - nomorKK
+        - ttl
+        - wilayahPengambilan
+        - lokasiPengambilan
+    ScheduleRegistrationBody:
+      type: object
+      properties:
+        website:
+          type: string
+          enum: ["dharma_jaya", "pasar_jaya"]
+          description: Target registration website
+        scheduledTime:
+          type: string
+          description: ISO 8601 datetime string - exact time to start registration
+        dharmaJayaData:
+          $ref: "#/components/schemas/DharmaJayaData"
+        pasarJayaData:
+          $ref: "#/components/schemas/PasarJayaData"
+      required:
+        - website
+        - scheduledTime
+    RegistrationTask:
+      type: object
+      properties:
+        id:
+          type: integer
+        website:
+          type: string
+          enum: ["dharma_jaya", "pasar_jaya"]
+        scheduledTime:
+          type: string
+        status:
+          type: string
+          enum: ["pending", "running", "success", "failed", "cancelled"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        result:
+          type: ["string", "null"]
+          description: Result message or error
+        dharmaJayaData:
+          oneOf:
+            - $ref: "#/components/schemas/DharmaJayaData"
+            - type: "null"
+        pasarJayaData:
+          oneOf:
+            - $ref: "#/components/schemas/PasarJayaData"
+            - type: "null"
+      required:
+        - id
+        - website
+        - scheduledTime
+        - status
+        - createdAt
+        - updatedAt
+    TaskLogs:
+      type: object
+      properties:
+        taskId:
+          type: integer
+        logs:
+          type: array
+          items:
+            type: string
+      required:
+        - taskId
+        - logs

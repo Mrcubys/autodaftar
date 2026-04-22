@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Bot Pendaftaran Pangan Bersubsidi"
+version = "1.0.0"
+id = "artifacts/bot-pangan"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26170
+
+[services.development]
+run = "pnpm --filter @workspace/bot-pangan run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/bot-pangan", "run", "build" ]
+publicDir = "artifacts/bot-pangan/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26170"
+BASE_PATH = "/"
