@@ -75,73 +75,25 @@ async function runDharmaJayaBot(task: RegistrationTask): Promise<string> {
     if (isCancelled(taskId)) return "cancelled";
 
     // Nomor Kartu / KJP
-    try {
-      addLog(taskId, `Mengisi nomor kartu: ${data.nomorKartu}`);
-      const nomorKartuSelectors = [
-        'input[name*="kartu"]',
-        'input[name*="kjp"]',
-        'input[id*="kartu"]',
-        'input[id*="kjp"]',
-        'input[placeholder*="kartu"]',
-        'input[placeholder*="KJP"]',
-      ];
-      for (const selector of nomorKartuSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nomorKartu);
-          addLog(taskId, "Nomor kartu berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi nomor kartu.");
-    }
+    await fillFieldAndVerify(page, [
+      'input[name*="kartu"]', 'input[name*="kjp"]',
+      'input[id*="kartu"]', 'input[id*="kjp"]',
+      'input[placeholder*="kartu"]', 'input[placeholder*="KJP"]',
+    ], "Nomor Kartu/KJP", data.nomorKartu, taskId);
 
     // NIK
-    try {
-      addLog(taskId, `Mengisi NIK: ${data.nik}`);
-      const nikSelectors = [
-        'input[name*="nik"]',
-        'input[name*="ktp"]',
-        'input[id*="nik"]',
-        'input[id*="ktp"]',
-        'input[placeholder*="NIK"]',
-        'input[placeholder*="KTP"]',
-      ];
-      for (const selector of nikSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nik);
-          addLog(taskId, "NIK berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi NIK.");
-    }
+    await fillFieldAndVerify(page, [
+      'input[name*="nik"]', 'input[name*="ktp"]',
+      'input[id*="nik"]', 'input[id*="ktp"]',
+      'input[placeholder*="NIK"]', 'input[placeholder*="KTP"]',
+    ], "NIK", data.nik, taskId);
 
     // Nomor KK
-    try {
-      addLog(taskId, `Mengisi Nomor KK: ${data.nomorKK}`);
-      const kkSelectors = [
-        'input[name*="kk"]',
-        'input[name*="keluarga"]',
-        'input[id*="kk"]',
-        'input[id*="keluarga"]',
-        'input[placeholder*="KK"]',
-        'input[placeholder*="Keluarga"]',
-      ];
-      for (const selector of kkSelectors) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await el.fill(data.nomorKK);
-          addLog(taskId, "Nomor KK berhasil diisi.");
-          break;
-        }
-      }
-    } catch (err) {
-      addLog(taskId, "Catatan: Tidak dapat mengisi Nomor KK.");
-    }
+    await fillFieldAndVerify(page, [
+      'input[name*="kk"]', 'input[name*="keluarga"]',
+      'input[id*="kk"]', 'input[id*="keluarga"]',
+      'input[placeholder*="KK"]', 'input[placeholder*="Keluarga"]',
+    ], "Nomor KK", data.nomorKK, taskId);
 
     // Lokasi Pengambilan
     try {
@@ -226,19 +178,65 @@ async function runDharmaJayaBot(task: RegistrationTask): Promise<string> {
   }
 }
 
-async function fillFieldBySelectors(
+/**
+ * Isi field input dan verifikasi nilainya sudah benar.
+ * Jika nilai tidak cocok setelah fill, coba lagi dengan metode type karakter per karakter.
+ */
+async function fillFieldAndVerify(
   page: import("playwright").Page,
   selectors: string[],
+  fieldLabel: string,
   value: string,
+  taskId: number,
   timeout = 2000
 ): Promise<boolean> {
   for (const selector of selectors) {
     const el = page.locator(selector).first();
-    if (await el.isVisible({ timeout }).catch(() => false)) {
-      await el.fill(value);
+    if (!(await el.isVisible({ timeout }).catch(() => false))) continue;
+
+    // Upaya 1: fill biasa
+    await el.fill(value);
+    const actual1 = await el.inputValue().catch(() => "");
+    if (actual1 === value) {
+      addLog(taskId, `[OK] ${fieldLabel}: "${value}"`);
       return true;
     }
+
+    // Upaya 2: clear + type per karakter (kadang ada input mask/event listener)
+    await el.clear();
+    await el.type(value, { delay: 20 });
+    const actual2 = await el.inputValue().catch(() => "");
+    if (actual2 === value) {
+      addLog(taskId, `[OK] ${fieldLabel} (via type): "${value}"`);
+      return true;
+    }
+
+    // Upaya 3: paksa via JavaScript
+    await page.evaluate(
+      ({ sel, val }: { sel: string; val: string }) => {
+        const el = document.querySelector(sel) as HTMLInputElement | null;
+        if (el) {
+          el.focus();
+          const nativeInputValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+          nativeInputValueSetter?.call(el, val);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      },
+      { sel: selector, val: value }
+    );
+    const actual3 = await el.inputValue().catch(() => "");
+    if (actual3 === value) {
+      addLog(taskId, `[OK] ${fieldLabel} (via JS): "${value}"`);
+      return true;
+    }
+
+    // Tetap laporkan apa yang terbaca
+    addLog(taskId, `[WARN] ${fieldLabel}: ingin "${value}", terbaca "${actual3}". Lanjut tetapi mungkin perlu diperiksa.`);
+    return true; // sudah melakukan best effort
   }
+
+  addLog(taskId, `[MISS] ${fieldLabel}: field tidak ditemukan di halaman.`);
   return false;
 }
 
@@ -275,43 +273,38 @@ async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
     await page.waitForTimeout(1000);
 
     // ── Nama ──
-    const namaOk = await fillFieldBySelectors(page, [
+    await fillFieldAndVerify(page, [
       'input[name*="nama"]', 'input[name*="name"]',
       'input[id*="nama"]', 'input[id*="name"]',
       'input[placeholder*="nama"]', 'input[placeholder*="Nama"]',
-    ], data.nama);
-    addLog(taskId, namaOk ? `Nama diisi: ${data.nama}` : "Catatan: field nama tidak ditemukan.");
+    ], "Nama", data.nama, taskId);
 
     // ── Nomor KJP ──
-    const kjpOk = await fillFieldBySelectors(page, [
+    await fillFieldAndVerify(page, [
       'input[name*="kjp"]', 'input[name*="kartu"]',
       'input[id*="kjp"]', 'input[id*="kartu"]',
       'input[placeholder*="KJP"]',
-    ], data.nomorKJP);
-    addLog(taskId, kjpOk ? `Nomor KJP diisi: ${data.nomorKJP}` : "Catatan: field KJP tidak ditemukan.");
+    ], "Nomor KJP", data.nomorKJP, taskId);
 
     // ── NIK ──
-    const nikOk = await fillFieldBySelectors(page, [
+    await fillFieldAndVerify(page, [
       'input[name*="nik"]', 'input[name*="ktp"]',
       'input[id*="nik"]', 'input[id*="ktp"]',
       'input[placeholder*="NIK"]',
-    ], data.nik);
-    addLog(taskId, nikOk ? `NIK diisi: ${data.nik}` : "Catatan: field NIK tidak ditemukan.");
+    ], "NIK", data.nik, taskId);
 
     // ── Nomor KK ──
-    const kkOk = await fillFieldBySelectors(page, [
+    await fillFieldAndVerify(page, [
       'input[name*="kk"]', 'input[name*="keluarga"]',
       'input[id*="kk"]', 'input[placeholder*="KK"]',
-    ], data.nomorKK);
-    addLog(taskId, kkOk ? `Nomor KK diisi: ${data.nomorKK}` : "Catatan: field KK tidak ditemukan.");
+    ], "Nomor KK", data.nomorKK, taskId);
 
     // ── TTL ──
-    const ttlOk = await fillFieldBySelectors(page, [
+    await fillFieldAndVerify(page, [
       'input[name*="ttl"]', 'input[name*="lahir"]', 'input[name*="tanggal"]',
       'input[id*="ttl"]', 'input[id*="lahir"]',
       'input[placeholder*="TTL"]', 'input[placeholder*="lahir"]',
-    ], data.ttl);
-    addLog(taskId, ttlOk ? `TTL diisi: ${data.ttl}` : "Catatan: field TTL tidak ditemukan.");
+    ], "TTL", data.ttl, taskId);
 
     if (isCancelled(taskId)) return "cancelled";
 
@@ -411,39 +404,11 @@ async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
 
     if (isCancelled(taskId)) return "cancelled";
 
-    // ── Solve CAPTCHA ──
-    try {
-      addLog(taskId, "Mencari captcha...");
-      const captchaSelectors = [
-        'img[src*="captcha"]', 'img[alt*="captcha"]', 'img[id*="captcha"]',
-        ".captcha img", "#captcha img",
-      ];
-      let captchaSolved = false;
-      for (const selector of captchaSelectors) {
-        const captchaImg = page.locator(selector).first();
-        if (await captchaImg.isVisible({ timeout: 2000 }).catch(() => false)) {
-          addLog(taskId, "Captcha ditemukan! Membaca captcha dengan AI...");
-          const imgBuffer = await captchaImg.screenshot();
-          const captchaText = await solveCaptcha(imgBuffer.toString("base64"));
-          addLog(taskId, `AI membaca captcha: "${captchaText}"`);
-          const captchaInputSelectors = [
-            'input[name*="captcha"]', 'input[id*="captcha"]',
-            'input[placeholder*="captcha"]', 'input[placeholder*="Captcha"]',
-          ];
-          for (const inputSel of captchaInputSelectors) {
-            const input = page.locator(inputSel).first();
-            if (await input.isVisible({ timeout: 1000 }).catch(() => false)) {
-              await input.fill(captchaText);
-              addLog(taskId, "Captcha berhasil diisi!");
-              captchaSolved = true;
-              break;
-            }
-          }
-          break;
-        }
-      }
-      if (!captchaSolved) addLog(taskId, "Catatan: Captcha tidak ditemukan.");
-    } catch { addLog(taskId, "Catatan: Error saat menyelesaikan captcha."); }
+    // ── Screenshot form sebelum submit (verifikasi visual) ──
+    addLog(taskId, "Mengambil screenshot form untuk verifikasi...");
+    const formBuf = await page.screenshot({ fullPage: true });
+    updateTask(taskId, { qrScreenshot: formBuf.toString("base64") });
+    addLog(taskId, "Screenshot form tersimpan.");
 
     // ── Disclaimer checkbox ──
     try {
@@ -469,66 +434,150 @@ async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
 
     if (isCancelled(taskId)) return "cancelled";
 
-    // ── Klik tombol Buat QR / Buat QR Ulang ──
-    addLog(taskId, "Mencari tombol Buat QR / Buat QR Ulang...");
-    const qrButtonSelectors = [
-      "button:has-text('Buat QR Ulang')",
-      "a:has-text('Buat QR Ulang')",
-      "button:has-text('Buat QR')",
-      "a:has-text('Buat QR')",
-      "button:has-text('Generate QR')",
-      "button:has-text('Cetak QR')",
-      'button[type="submit"]',
-      'input[type="submit"]',
+    // ── Captcha + Klik QR — retry sampai 3x jika captcha salah ──
+    const captchaImgSelectors = [
+      'img[src*="captcha"]', 'img[alt*="captcha"]', 'img[alt*="Captcha"]',
+      'img[id*="captcha"]', ".captcha img", "#captcha img", ".captcha-img",
     ];
-    let qrButtonClicked = false;
-    for (const selector of qrButtonSelectors) {
-      const el = page.locator(selector).first();
-      if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
+    const captchaInputSelectors = [
+      'input[name*="captcha"]', 'input[id*="captcha"]',
+      'input[placeholder*="captcha"]', 'input[placeholder*="Captcha"]',
+      'input[placeholder*="kode"]', 'input[name*="kode"]',
+    ];
+    const qrButtonSelectors = [
+      "button:has-text('Buat QR Ulang')", "a:has-text('Buat QR Ulang')",
+      "button:has-text('Buat QR')", "a:has-text('Buat QR')",
+      "button:has-text('Generate QR')", "button:has-text('Cetak QR')",
+      'button[type="submit"]', 'input[type="submit"]',
+    ];
+
+    let qrBase64: string | null = null;
+    const MAX_CAPTCHA_RETRY = 3;
+
+    for (let captchaAttempt = 1; captchaAttempt <= MAX_CAPTCHA_RETRY; captchaAttempt++) {
+      if (isCancelled(taskId)) return "cancelled";
+      if (captchaAttempt > 1) {
+        addLog(taskId, `--- Captcha percobaan ke-${captchaAttempt}/${MAX_CAPTCHA_RETRY} ---`);
+      }
+
+      // Cari dan isi captcha
+      let captchaSolved = false;
+      for (const selector of captchaImgSelectors) {
+        const captchaImg = page.locator(selector).first();
+        if (!(await captchaImg.isVisible({ timeout: 1500 }).catch(() => false))) continue;
+
+        addLog(taskId, "Captcha ditemukan! Membaca dengan AI...");
+        const imgBuffer = await captchaImg.screenshot();
+        const captchaText = await solveCaptcha(imgBuffer.toString("base64"));
+        addLog(taskId, `AI membaca captcha: "${captchaText}"`);
+
+        // Isi input captcha
+        for (const inputSel of captchaInputSelectors) {
+          const input = page.locator(inputSel).first();
+          if (!(await input.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+
+          // Clear dulu lalu isi
+          await input.clear();
+          await input.fill(captchaText);
+          const actual = await input.inputValue().catch(() => "");
+          if (actual !== captchaText) {
+            await input.clear();
+            await input.type(captchaText, { delay: 30 });
+          }
+          const finalVal = await input.inputValue().catch(() => "");
+          addLog(taskId, `[OK] Captcha diisi: "${finalVal}"`);
+          captchaSolved = true;
+          break;
+        }
+        break;
+      }
+      if (!captchaSolved && captchaAttempt === 1) {
+        addLog(taskId, "Catatan: Captcha tidak ditemukan di halaman.");
+      }
+
+      // Klik tombol Buat QR / Buat QR Ulang
+      addLog(taskId, "Mencari tombol Buat QR / Buat QR Ulang...");
+      let qrButtonClicked = false;
+      for (const selector of qrButtonSelectors) {
+        const el = page.locator(selector).first();
+        if (!(await el.isVisible({ timeout: 2000 }).catch(() => false))) continue;
         const txt = await el.textContent().catch(() => "");
         addLog(taskId, `Menekan tombol: "${txt?.trim() || selector}"`);
         await el.click();
         qrButtonClicked = true;
         break;
       }
-    }
-    if (!qrButtonClicked) {
-      addLog(taskId, "Peringatan: Tombol Buat QR tidak ditemukan.");
-    }
-
-    // Tunggu halaman QR muncul
-    addLog(taskId, "Menunggu QR code muncul...");
-    await page.waitForTimeout(4000);
-
-    // ── Screenshot QR Code ──
-    addLog(taskId, "Mengambil screenshot QR code...");
-    let qrBase64: string | null = null;
-
-    const qrImageSelectors = [
-      'img[src*="qr"]', 'img[alt*="QR"]', 'img[alt*="qr"]',
-      'img[id*="qr"]', 'img[class*="qr"]',
-      "canvas", ".qr-code", ".qr", "#qr",
-    ];
-    for (const sel of qrImageSelectors) {
-      const el = page.locator(sel).first();
-      if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
-        const buf = await el.screenshot();
-        qrBase64 = buf.toString("base64");
-        addLog(taskId, "QR code berhasil di-screenshot!");
+      if (!qrButtonClicked) {
+        addLog(taskId, "Peringatan: Tombol QR tidak ditemukan.");
         break;
       }
+
+      // Tunggu respons dari server
+      await page.waitForTimeout(3000);
+
+      // Cek apakah captcha masih tampil (berarti captcha salah)
+      const captchaStillVisible = await (async () => {
+        for (const sel of captchaImgSelectors) {
+          if (await page.locator(sel).first().isVisible({ timeout: 1000 }).catch(() => false)) return true;
+        }
+        return false;
+      })();
+
+      if (captchaStillVisible && captchaAttempt < MAX_CAPTCHA_RETRY) {
+        addLog(taskId, `Captcha kemungkinan salah (form masih tampil). Mencoba ulang...`);
+        // Refresh captcha jika ada tombol refresh captcha
+        try {
+          const refreshSelectors = [
+            "a[onclick*='captcha']", "button[onclick*='captcha']",
+            'img[onclick*="captcha"]', ".reload-captcha", ".refresh-captcha",
+          ];
+          for (const sel of refreshSelectors) {
+            const el = page.locator(sel).first();
+            if (await el.isVisible({ timeout: 500 }).catch(() => false)) {
+              await el.click();
+              await page.waitForTimeout(800);
+              addLog(taskId, "Captcha di-refresh.");
+              break;
+            }
+          }
+        } catch { /* captcha refresh optional */ }
+        continue;
+      }
+
+      // Tidak ada captcha lagi atau sudah max retry — ambil screenshot QR
+      addLog(taskId, "Menunggu QR code muncul...");
+      await page.waitForTimeout(2000);
+
+      const qrImageSelectors = [
+        'img[src*="qr"]', 'img[alt*="QR"]', 'img[alt*="qr"]',
+        'img[id*="qr"]', 'img[class*="qr"]', 'img[src*="QR"]',
+        "canvas", ".qr-code", ".qr", "#qr", "#qrcode",
+      ];
+      for (const sel of qrImageSelectors) {
+        const el = page.locator(sel).first();
+        if (await el.isVisible({ timeout: 2000 }).catch(() => false)) {
+          const buf = await el.screenshot();
+          qrBase64 = buf.toString("base64");
+          addLog(taskId, "QR code berhasil di-screenshot!");
+          break;
+        }
+      }
+
+      if (!qrBase64) {
+        // Fallback: screenshot seluruh halaman
+        addLog(taskId, "QR element tidak ditemukan, mengambil screenshot halaman penuh...");
+        const buf = await page.screenshot({ fullPage: false });
+        qrBase64 = buf.toString("base64");
+        addLog(taskId, "Screenshot halaman berhasil diambil.");
+      }
+
+      break; // Keluar dari loop captcha
     }
 
-    if (!qrBase64) {
-      // Fallback: screenshot seluruh halaman
-      addLog(taskId, "QR element tidak ditemukan, mengambil screenshot halaman penuh...");
-      const buf = await page.screenshot({ fullPage: false });
-      qrBase64 = buf.toString("base64");
-      addLog(taskId, "Screenshot halaman berhasil diambil.");
+    // Simpan screenshot QR ke task store
+    if (qrBase64) {
+      updateTask(taskId, { qrScreenshot: qrBase64 });
     }
-
-    // Simpan screenshot ke task store
-    updateTask(taskId, { qrScreenshot: qrBase64 });
 
     return "Pendaftaran Pasar Jaya berhasil — QR code tersimpan";
   } finally {
