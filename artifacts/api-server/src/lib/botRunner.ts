@@ -556,6 +556,9 @@ async function runPasarJayaBot(task: RegistrationTask): Promise<string> {
   }
 }
 
+const PASAR_JAYA_MAX_RETRY_MS = 30 * 60 * 1000; // 30 menit
+const PASAR_JAYA_RETRY_INTERVAL_MS = 30 * 1000; // coba ulang tiap 30 detik
+
 export async function executeTask(task: RegistrationTask): Promise<void> {
   const taskId = task.id;
 
@@ -564,17 +567,71 @@ export async function executeTask(task: RegistrationTask): Promise<void> {
     addLog(taskId, `Memulai eksekusi task #${taskId}`);
     addLog(taskId, `Target website: ${task.website === "dharma_jaya" ? "Dharma Jaya" : "Pasar Jaya"}`);
 
-    let result: string;
     if (task.website === "dharma_jaya") {
-      result = await runDharmaJayaBot(task);
-    } else {
-      result = await runPasarJayaBot(task);
+      const result = await runDharmaJayaBot(task);
+      if (result === "cancelled") {
+        updateTask(taskId, { status: "cancelled", result: "Dibatalkan" });
+      } else {
+        updateTask(taskId, { status: "success", result });
+      }
+      return;
     }
 
-    if (result === "cancelled") {
-      updateTask(taskId, { status: "cancelled", result: "Dibatalkan" });
-    } else {
-      updateTask(taskId, { status: "success", result });
+    // Pasar Jaya: retry hingga 30 menit jika terjadi error/delay
+    const startTime = Date.now();
+    let attempt = 0;
+
+    while (true) {
+      if (isCancelled(taskId)) {
+        updateTask(taskId, { status: "cancelled", result: "Dibatalkan" });
+        return;
+      }
+
+      attempt++;
+      const elapsed = Date.now() - startTime;
+      const elapsedMenit = Math.floor(elapsed / 60000);
+
+      if (attempt > 1) {
+        addLog(taskId, `--- Percobaan ke-${attempt} (sudah ${elapsedMenit} menit berlalu) ---`);
+      }
+
+      try {
+        const result = await runPasarJayaBot(task);
+        if (result === "cancelled") {
+          updateTask(taskId, { status: "cancelled", result: "Dibatalkan" });
+        } else {
+          updateTask(taskId, { status: "success", result });
+        }
+        return;
+      } catch (err: any) {
+        const errMsg = err?.message ?? String(err);
+        const elapsed2 = Date.now() - startTime;
+
+        if (elapsed2 >= PASAR_JAYA_MAX_RETRY_MS) {
+          // Sudah 30 menit, menyerah
+          addLog(taskId, `ERROR: ${errMsg}`);
+          addLog(taskId, `Bot telah mencoba selama 30 menit. Pendaftaran dinyatakan GAGAL.`);
+          updateTask(taskId, { status: "failed", result: `Gagal setelah 30 menit mencoba: ${errMsg}` });
+          logger.error({ err, taskId }, "Pasar Jaya task failed after 30 min");
+          return;
+        }
+
+        // Masih dalam 30 menit, coba ulang
+        const sisaMenit = Math.floor((PASAR_JAYA_MAX_RETRY_MS - elapsed2) / 60000);
+        addLog(taskId, `Koneksi/proses gagal: ${errMsg}`);
+        addLog(taskId, `Website mungkin sedang delay. Mencoba ulang dalam 30 detik... (sisa waktu ~${sisaMenit} menit)`);
+        logger.warn({ err, taskId, attempt }, "Pasar Jaya attempt failed, retrying");
+
+        // Tunggu 30 detik sebelum coba ulang, sambil cek cancel
+        const waitUntil = Date.now() + PASAR_JAYA_RETRY_INTERVAL_MS;
+        while (Date.now() < waitUntil) {
+          if (isCancelled(taskId)) {
+            updateTask(taskId, { status: "cancelled", result: "Dibatalkan" });
+            return;
+          }
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
     }
   } catch (err: any) {
     const errMsg = err?.message ?? String(err);

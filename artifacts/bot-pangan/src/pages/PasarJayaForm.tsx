@@ -11,44 +11,6 @@ const WILAYAH_OPTIONS = [
   "Jakarta Timur",
 ];
 
-const LOKASI_BY_WILAYAH: Record<string, string[]> = {
-  "Jakarta Pusat": [
-    "Pasar Senen",
-    "Pasar Tanah Abang",
-    "Pasar Cikini",
-    "Pasar Johar Baru",
-    "Pasar Gondangdia",
-  ],
-  "Jakarta Selatan": [
-    "Pasar Blok M",
-    "Pasar Mampang",
-    "Pasar Kebayoran",
-    "Pasar Simatupang",
-    "Pasar Pondok Indah",
-  ],
-  "Jakarta Utara": [
-    "Pasar Tanjung Priok",
-    "Pasar Koja",
-    "Pasar Pademangan",
-    "Pasar Sunter",
-    "Pasar Pluit",
-  ],
-  "Jakarta Barat": [
-    "Pasar Grogol",
-    "Pasar Palmerah",
-    "Pasar Cengkareng",
-    "Pasar Kalideres",
-    "Pasar Kemanggisan",
-  ],
-  "Jakarta Timur": [
-    "Pasar Kramat Jati",
-    "Pasar Cakung",
-    "Pasar Duren Sawit",
-    "Pasar Jatinegara",
-    "Pasar Pondok Gede",
-  ],
-};
-
 export default function PasarJayaForm() {
   const [, navigate] = useLocation();
   const [loading, setLoading] = useState(false);
@@ -77,13 +39,7 @@ export default function PasarJayaForm() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => {
-      const newData = { ...prev, [name]: value };
-      if (name === "wilayahPengambilan") {
-        newData.lokasiPengambilan = "";
-      }
-      return newData;
-    });
+    setFormData(prev => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,7 +49,16 @@ export default function PasarJayaForm() {
     const required = ["nama", "nomorKJP", "nik", "nomorKK", "ttl", "wilayahPengambilan", "lokasiPengambilan"] as const;
     for (const key of required) {
       if (!formData[key]) {
-        setError(`Field ${key} wajib diisi!`);
+        const labels: Record<string, string> = {
+          nama: "Nama Lengkap",
+          nomorKJP: "Nomor KJP",
+          nik: "NIK",
+          nomorKK: "Nomor KK",
+          ttl: "Tempat, Tanggal Lahir",
+          wilayahPengambilan: "Wilayah Pengambilan",
+          lokasiPengambilan: "Lokasi Pengambilan",
+        };
+        setError(`${labels[key]} wajib diisi!`);
         return;
       }
     }
@@ -158,10 +123,6 @@ export default function PasarJayaForm() {
       </div>
     );
   }
-
-  const availableLokasi = formData.wilayahPengambilan
-    ? LOKASI_BY_WILAYAH[formData.wilayahPengambilan] ?? []
-    : [];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 to-emerald-100">
@@ -363,35 +324,23 @@ export default function PasarJayaForm() {
             </select>
           </div>
 
-          {/* Lokasi Pengambilan */}
+          {/* Lokasi Pengambilan - free text, bot yang pilih */}
           <div>
             <label className="text-sm font-medium text-gray-700 mb-1 block">
               Lokasi Pengambilan <span className="text-red-500">*</span>
             </label>
-            <select
+            <input
+              type="text"
               name="lokasiPengambilan"
               value={formData.lokasiPengambilan}
               onChange={handleChange}
+              placeholder="Contoh: Pasar Kramat Jati"
               className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
               required
-              disabled={!formData.wilayahPengambilan}
-            >
-              <option value="">
-                {formData.wilayahPengambilan ? "-- Pilih Lokasi --" : "-- Pilih wilayah dahulu --"}
-              </option>
-              {availableLokasi.map(l => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-              {formData.wilayahPengambilan && <option value="other">Lainnya (ketik manual)</option>}
-            </select>
-            {formData.lokasiPengambilan === "other" && (
-              <input
-                type="text"
-                placeholder="Masukkan lokasi pengambilan"
-                onChange={e => setFormData(prev => ({ ...prev, lokasiPengambilan: e.target.value }))}
-                className="w-full mt-2 border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-              />
-            )}
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Ketik nama lokasi sesuai yang ada di website. Bot akan mencari dan memilih otomatis.
+            </p>
           </div>
 
           <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-sm text-purple-700">

@@ -88,7 +88,7 @@ export async function getTaskLogs(id: number): Promise<TaskLogs> {
 export function formatStatus(status: TaskStatus): string {
   const map: Record<TaskStatus, string> = {
     pending: "Menunggu",
-    running: "Berjalan",
+    running: "Sedang Proses",
     success: "Berhasil",
     failed: "Gagal",
     cancelled: "Dibatalkan",
