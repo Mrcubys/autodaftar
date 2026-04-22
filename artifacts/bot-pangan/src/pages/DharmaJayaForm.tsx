@@ -6,7 +6,7 @@ import { scheduleRegistration } from "@/lib/api";
 const LOKASI_OPTIONS = [
   "Pasar Dharma Jaya Cakung",
   "Pasar Dharma Jaya Kramat Jati",
-  "Pasar Dharma Jaya Kebayoran Lama",
+  "Duri Kosambi",
   "Pasar Dharma Jaya Senen",
   "Pasar Dharma Jaya Grogol",
   "Pasar Dharma Jaya Duren Sawit",
